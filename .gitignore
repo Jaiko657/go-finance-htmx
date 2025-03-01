@@ -1,0 +1,12 @@
+# Go
+/bin/
+/vendor/
+*.exe
+*.test
+*.out
+go.work
+
+# Local env (secrets)
+.env
+.env.local
+docs/
