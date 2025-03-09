@@ -56,6 +56,17 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, cmd C
 	return t, nil
 }
 
+func (s *TransactionService) GetByID(ctx context.Context, userID, id uuid.UUID) (*domain.Transaction, error) {
+	t, err := s.txRepo.GetByID(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if t.DeletedAt != nil {
+		return nil, domain.ErrNotFound
+	}
+	return t, nil
+}
+
 func (s *TransactionService) Update(ctx context.Context, userID, id uuid.UUID, cmd UpdateTransactionCmd) (*domain.Transaction, error) {
 	if !cmd.Kind.Valid() {
 		return nil, domain.ValidationError{Field: "kind", Message: "must be income or expense"}

@@ -1,10 +1,16 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"strconv"
 
 	"github.com/joho/godotenv"
+)
+
+var (
+	ErrMissingDatabaseURL = errors.New("DATABASE_URL is required")
+	ErrMissingSessionSecret = errors.New("SESSION_SECRET is required")
 )
 
 type Config struct {
@@ -18,6 +24,15 @@ type Config struct {
 
 func Load() (*Config, error) {
 	_ = godotenv.Load()
+
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		return nil, ErrMissingDatabaseURL
+	}
+	secret := os.Getenv("SESSION_SECRET")
+	if secret == "" {
+		return nil, ErrMissingSessionSecret
+	}
 
 	port := 8080
 	if p := os.Getenv("PORT"); p != "" {
@@ -39,8 +54,8 @@ func Load() (*Config, error) {
 	return &Config{
 		Port:                     port,
 		AppEnv:                   appEnv,
-		DatabaseURL:              os.Getenv("DATABASE_URL"),
-		SessionSecret:            os.Getenv("SESSION_SECRET"),
+		DatabaseURL:              dbURL,
+		SessionSecret:            secret,
 		OtelExporterOTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		OtelServiceName:          otelService,
 	}, nil

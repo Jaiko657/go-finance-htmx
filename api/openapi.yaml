@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Finance API
+  description: Personal Finance Tracker API. Authenticate via browser (login at /login) then use the session cookie for API requests.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local
+paths:
+  /api/v1/categories:
+    get:
+      summary: List categories
+      tags: [categories]
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [income, expense]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                data:
+                  - id: "550e8400-e29b-41d4-a716-446655440001"
+                    user_id: "550e8400-e29b-41d4-a716-446655440000"
+                    name: Food
+                    kind: expense
+                    is_archived: false
+                    created_at: "2025-02-19T12:00:00Z"
+                    updated_at: "2025-02-19T12:00:00Z"
+                error: null
+                meta: null
+    post:
+      summary: Create category
+      tags: [categories]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind]
+              properties:
+                name: { type: string }
+                kind: { type: string, enum: [income, expense] }
+            example:
+              name: Food
+              kind: expense
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              example:
+                data:
+                  id: "550e8400-e29b-41d4-a716-446655440001"
+                  user_id: "550e8400-e29b-41d4-a716-446655440000"
+                  name: Food
+                  kind: expense
+                  is_archived: false
+                  created_at: "2025-02-19T12:00:00Z"
+                  updated_at: "2025-02-19T12:00:00Z"
+                error: null
+                meta: null
+        '400':
+          description: Validation error
+  /api/v1/categories/{id}:
+    get:
+      summary: Get category by ID
+      tags: [categories]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not found }
+    put:
+      summary: Update category
+      tags: [categories]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Groceries
+              kind: expense
+              is_archived: false
+      responses:
+        '200': { description: OK }
+        '400': { description: Validation error }
+        '404': { description: Not found }
+    delete:
+      summary: Delete category
+      tags: [categories]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: No content }
+        '404': { description: Not found }
+  /api/v1/transactions:
+    get:
+      summary: List transactions
+      tags: [transactions]
+      parameters:
+        - name: category_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [income, expense] }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                data:
+                  - id: "550e8400-e29b-41d4-a716-446655440002"
+                    user_id: "550e8400-e29b-41d4-a716-446655440000"
+                    occurred_on: "2025-02-19"
+                    kind: expense
+                    amount_cents: 1299
+                    currency: USD
+                    category_id: "550e8400-e29b-41d4-a716-446655440001"
+                    merchant: Grocery
+                    note: ""
+                    created_at: "2025-02-19T12:00:00Z"
+                    updated_at: "2025-02-19T12:00:00Z"
+                    deleted_at: null
+                error: null
+                meta: null
+    post:
+      summary: Create transaction
+      tags: [transactions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [occurred_on, kind, amount_cents, currency, category_id]
+              properties:
+                occurred_on: { type: string, format: date }
+                kind: { type: string, enum: [income, expense] }
+                amount_cents: { type: integer }
+                currency: { type: string }
+                category_id: { type: string, format: uuid }
+                merchant: { type: string }
+                note: { type: string }
+            example:
+              occurred_on: "2025-02-19"
+              kind: expense
+              amount_cents: 1299
+              currency: USD
+              category_id: "550e8400-e29b-41d4-a716-446655440001"
+              merchant: Grocery
+              note: ""
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              example:
+                data:
+                  id: "550e8400-e29b-41d4-a716-446655440002"
+                  user_id: "550e8400-e29b-41d4-a716-446655440000"
+                  occurred_on: "2025-02-19"
+                  kind: expense
+                  amount_cents: 1299
+                  currency: USD
+                  category_id: "550e8400-e29b-41d4-a716-446655440001"
+                  merchant: Grocery
+                  note: ""
+                  created_at: "2025-02-19T12:00:00Z"
+                  updated_at: "2025-02-19T12:00:00Z"
+                  deleted_at: null
+                error: null
+                meta: null
+        '400': { description: Validation error }
+        '404': { description: Category not found }
+  /api/v1/transactions/{id}:
+    get:
+      summary: Get transaction by ID
+      tags: [transactions]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not found }
+    put:
+      summary: Update transaction
+      tags: [transactions]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            example:
+              occurred_on: "2025-02-19"
+              kind: expense
+              amount_cents: 1599
+              currency: USD
+              category_id: "550e8400-e29b-41d4-a716-446655440001"
+              merchant: Grocery Store
+              note: Weekly shop
+      responses:
+        '200': { description: OK }
+        '400': { description: Validation error }
+        '404': { description: Not found }
+    delete:
+      summary: Delete transaction (soft)
+      tags: [transactions]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: No content }
+        '404': { description: Not found }
+  /api/v1/summary/monthly:
+    get:
+      summary: Monthly summary
+      tags: [summary]
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, example: 2025 }
+        - name: month
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 12, example: 2 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                data:
+                  year: 2025
+                  month: 2
+                  income_cents: 500000
+                  expense_cents: 125000
+                error: null
+                meta: null
+        '400': { description: Invalid year or month }

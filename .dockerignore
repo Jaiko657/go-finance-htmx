@@ -1,0 +1,9 @@
+docs
+.git
+.gitignore
+bin
+*.exe
+.env
+.env.*
+*.md
+!api/README.md
