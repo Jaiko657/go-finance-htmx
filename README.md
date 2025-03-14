@@ -30,6 +30,7 @@ docker compose up -d
 - App: http://localhost:8080  
 - Login: http://localhost:8080/login  
 - Categories: http://localhost:8080/categories · Transactions: http://localhost:8080/transactions  
-- Swagger: http://localhost:8080/swagger (log in first)
+- Swagger: http://localhost:8080/swagger (log in first)  
+- Prometheus: http://localhost:9090 (scrapes app `/metrics`)
 
 Seed users and sample data (optional): set `DATABASE_URL` then `go run ./cmd/seed`. Default users `api@example.com` and `demo@example.com`, password `password`.

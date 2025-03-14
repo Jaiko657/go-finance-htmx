@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -11,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"go-finance-htmx/internal/auth"
@@ -69,6 +71,40 @@ func Logger(log *slog.Logger) func(next http.Handler) http.Handler {
 				"status", ww.Status(),
 				"duration_ms", dur.Milliseconds(),
 			)
+		})
+	}
+}
+
+type httpMetrics struct {
+	once          sync.Once
+	requestCount  metric.Int64Counter
+	requestDur    metric.Float64Histogram
+	serviceName   string
+}
+
+func (m *httpMetrics) init() {
+	meter := otel.Meter(m.serviceName)
+	m.requestCount, _ = meter.Int64Counter("http.server.request.count", metric.WithDescription("Total HTTP requests"))
+	m.requestDur, _ = meter.Float64Histogram("http.server.request.duration", metric.WithDescription("HTTP request duration in seconds"), metric.WithUnit("s"))
+}
+
+// Metrics records request count and duration for Prometheus via OpenTelemetry.
+func Metrics(serviceName string) func(next http.Handler) http.Handler {
+	m := &httpMetrics{serviceName: serviceName}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			m.once.Do(m.init)
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			dur := time.Since(start).Seconds()
+			ctx := r.Context()
+			attrs := attribute.NewSet(
+				attribute.String("http.method", r.Method),
+				attribute.Int("http.status_code", ww.Status()),
+			)
+			m.requestCount.Add(ctx, 1, metric.WithAttributeSet(attrs))
+			m.requestDur.Record(ctx, dur, metric.WithAttributeSet(attrs))
 		})
 	}
 }

@@ -30,6 +30,7 @@ func Router(d RouterDeps) http.Handler {
 	r.Use(RequestID)
 	r.Use(Tracing(d.Cfg.OtelServiceName))
 	r.Use(Logger(d.Log))
+	r.Use(Metrics(d.Cfg.OtelServiceName))
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Timeout(60 * time.Second))
