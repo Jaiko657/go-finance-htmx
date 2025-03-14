@@ -1,0 +1,33 @@
+package templates
+
+templ BaseLayout(title string, csrfToken string, content templ.Component) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title }</title>
+			<script src="https://cdn.tailwindcss.com"></script>
+			<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+		</head>
+		<body class="bg-slate-50 text-slate-900 min-h-screen">
+			<nav class="bg-white border-b border-slate-200 shadow-sm">
+				<div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+					<a href="/" class="text-lg font-semibold text-slate-800">Finance</a>
+					<div class="flex gap-4">
+						<a href="/" class="text-slate-600 hover:text-slate-900">Dashboard</a>
+						<a href="/categories" class="text-slate-600 hover:text-slate-900">Categories</a>
+						<a href="/transactions" class="text-slate-600 hover:text-slate-900">Transactions</a>
+						<form method="POST" action="/logout" class="inline">
+							<input type="hidden" name="csrf_token" value={ csrfToken }/>
+							<button type="submit" class="text-slate-600 hover:text-slate-900">Logout</button>
+						</form>
+					</div>
+				</div>
+			</nav>
+			<main class="max-w-5xl mx-auto px-4 py-8">
+				@content
+			</main>
+		</body>
+	</html>
+}

@@ -1,0 +1,187 @@
+package templates
+
+import (
+	"github.com/google/uuid"
+	"go-finance-htmx/internal/domain"
+)
+
+templ TransactionsList(transactions []*domain.Transaction, categories []*domain.Category, csrfToken string, yearStr string, monthStr string, kindFilter string, categoryFilter string) {
+	<div>
+		<div class="flex items-center justify-between mb-6">
+			<h1 class="text-2xl font-bold text-slate-800">Transactions</h1>
+			<button type="button" hx-get="/transactions/new" hx-target="#transaction-form-container" hx-swap="innerHTML" class="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700">
+				New transaction
+			</button>
+		</div>
+		<div id="transaction-form-container"></div>
+		<div id="transactions-filter" class="mb-4 p-4 bg-white border border-slate-200 rounded-lg" hx-get="/transactions/partial/list" hx-trigger="change from select, change from input" hx-include="[name='year'],[name='month'],[name='kind'],[name='category_id']" hx-target="#transactions-list" hx-swap="innerHTML" hx-push-url="true">
+			<div class="flex gap-4 flex-wrap items-end">
+				<div>
+					<label for="year" class="block text-sm font-medium text-slate-700 mb-1">Year</label>
+					<input id="year" name="year" type="number" value={ yearStr } min="2020" max="2030" class="px-3 py-2 border border-slate-300 rounded-lg w-24"/>
+				</div>
+				<div>
+					<label for="month" class="block text-sm font-medium text-slate-700 mb-1">Month</label>
+					<input id="month" name="month" type="number" value={ monthStr } min="1" max="12" class="px-3 py-2 border border-slate-300 rounded-lg w-24"/>
+				</div>
+				<div>
+					<label for="kind" class="block text-sm font-medium text-slate-700 mb-1">Kind</label>
+					<select id="kind" name="kind" class="px-3 py-2 border border-slate-300 rounded-lg">
+						<option value="">All</option>
+						<option value="income" selected={ kindFilter == "income" }>income</option>
+						<option value="expense" selected={ kindFilter == "expense" }>expense</option>
+					</select>
+				</div>
+				<div>
+					<label for="category_id" class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+					<select id="category_id" name="category_id" class="px-3 py-2 border border-slate-300 rounded-lg min-w-[160px]">
+						<option value="">All</option>
+						for _, cat := range categories {
+							<option value={ cat.ID.String() } selected={ categoryFilter == cat.ID.String() }>{ cat.Name }</option>
+						}
+					</select>
+				</div>
+			</div>
+		</div>
+		@TransactionsListContent(transactions, csrfToken)
+	</div>
+}
+
+templ TransactionsListContent(transactions []*domain.Transaction, csrfToken string) {
+	<div id="transactions-list">
+		@TransactionsTable(transactions, csrfToken)
+	</div>
+}
+
+templ TransactionsTable(transactions []*domain.Transaction, csrfToken string) {
+	<div class="border border-slate-200 rounded-lg overflow-hidden bg-white">
+		<table class="min-w-full divide-y divide-slate-200">
+			<thead class="bg-slate-50">
+				<tr>
+					<th class="px-4 py-2 text-left text-sm font-medium text-slate-700">Date</th>
+					<th class="px-4 py-2 text-left text-sm font-medium text-slate-700">Kind</th>
+					<th class="px-4 py-2 text-left text-sm font-medium text-slate-700">Merchant</th>
+					<th class="px-4 py-2 text-right text-sm font-medium text-slate-700">Amount</th>
+					<th class="px-4 py-2 text-right text-sm font-medium text-slate-700">Actions</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y divide-slate-200">
+				for _, t := range transactions {
+					@TransactionRow(t, csrfToken)
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ TransactionRow(t *domain.Transaction, csrfToken string) {
+	<tr class="hover:bg-slate-50">
+		<td class="px-4 py-3 text-slate-800">{ t.OccurredOn.Format("2006-01-02") }</td>
+		<td class="px-4 py-3 text-slate-600">{ string(t.Kind) }</td>
+		<td class="px-4 py-3 text-slate-800">{ t.Merchant }</td>
+		<td class="px-4 py-3 text-right font-medium">{ FormatCents(t.AmountCents) }</td>
+		<td class="px-4 py-3 text-right">
+			<button type="button" hx-get={ "/transactions/" + t.ID.String() + "/edit" } hx-target="#transaction-form-container" hx-swap="innerHTML" class="text-slate-600 hover:text-slate-900 mr-2">Edit</button>
+			<button type="button" hx-delete={ "/transactions/" + t.ID.String() } hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Delete this transaction?" hx-headers={ CSRFHeaderJSON(csrfToken) } class="text-rose-600 hover:text-rose-800">Delete</button>
+		</td>
+	</tr>
+}
+
+templ TransactionForm(csrfToken string, categories []*domain.Category, occurredOn string, kind string, amountCents string, currency string, categoryID uuid.UUID, merchant string, note string, postURL string, putURL string, id string) {
+	<div class="mb-6 p-4 bg-white border border-slate-200 rounded-lg" id="transaction-form-inner">
+		if putURL != "" {
+			<form method="POST" action={ putURL } hx-put={ putURL } hx-target="#transactions-list" hx-swap="outerHTML" hx-headers={ CSRFHeaderJSON(csrfToken) } hx-on::after-request="document.getElementById('transaction-form-container').innerHTML = ''">
+				<input type="hidden" name="csrf_token" value={ csrfToken }/>
+				if id != "" {
+					<input type="hidden" name="id" value={ id }/>
+				}
+				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+					<div>
+						<label for="occurred_on" class="block text-sm font-medium text-slate-700 mb-1">Date</label>
+						<input id="occurred_on" name="occurred_on" type="date" value={ occurredOn } required class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+					</div>
+					<div>
+						<label for="kind" class="block text-sm font-medium text-slate-700 mb-1">Kind</label>
+						<select id="kind" name="kind" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+							<option value="expense" selected={ kind == "expense" }>expense</option>
+							<option value="income" selected={ kind == "income" }>income</option>
+						</select>
+					</div>
+					<div>
+						<label for="amount_cents" class="block text-sm font-medium text-slate-700 mb-1">Amount (cents)</label>
+						<input id="amount_cents" name="amount_cents" type="number" value={ amountCents } required min="1" class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+					</div>
+					<div>
+						<label for="currency" class="block text-sm font-medium text-slate-700 mb-1">Currency</label>
+						<input id="currency" name="currency" type="text" value={ currency } required class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="USD"/>
+					</div>
+					<div>
+						<label for="category_id" class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+						<select id="category_id" name="category_id" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+							for _, c := range categories {
+								<option value={ c.ID.String() } selected={ c.ID == categoryID }>{ c.Name } ({ string(c.Kind) })</option>
+							}
+						</select>
+					</div>
+					<div>
+						<label for="merchant" class="block text-sm font-medium text-slate-700 mb-1">Merchant</label>
+						<input id="merchant" name="merchant" type="text" value={ merchant } class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+					</div>
+					<div class="md:col-span-2">
+						<label for="note" class="block text-sm font-medium text-slate-700 mb-1">Note</label>
+						<input id="note" name="note" type="text" value={ note } class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+					</div>
+				</div>
+				<div class="flex gap-2 mt-4">
+					<button type="submit" class="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700">Save</button>
+					<button type="button" onclick="document.getElementById('transaction-form-container').innerHTML = ''" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancel</button>
+				</div>
+			</form>
+		} else {
+			<form method="POST" action={ postURL } hx-post={ postURL } hx-target="#transactions-list" hx-swap="outerHTML" hx-on::after-request="document.getElementById('transaction-form-container').innerHTML = ''">
+				<input type="hidden" name="csrf_token" value={ csrfToken }/>
+				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+				<div>
+					<label for="occurred_on" class="block text-sm font-medium text-slate-700 mb-1">Date</label>
+					<input id="occurred_on" name="occurred_on" type="date" value={ occurredOn } required class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+				</div>
+				<div>
+					<label for="kind" class="block text-sm font-medium text-slate-700 mb-1">Kind</label>
+					<select id="kind" name="kind" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+						<option value="expense" selected={ kind == "expense" }>expense</option>
+						<option value="income" selected={ kind == "income" }>income</option>
+					</select>
+				</div>
+				<div>
+					<label for="amount_cents" class="block text-sm font-medium text-slate-700 mb-1">Amount (cents)</label>
+					<input id="amount_cents" name="amount_cents" type="number" value={ amountCents } required min="1" class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+				</div>
+				<div>
+					<label for="currency" class="block text-sm font-medium text-slate-700 mb-1">Currency</label>
+					<input id="currency" name="currency" type="text" value={ currency } required class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="USD"/>
+				</div>
+				<div>
+					<label for="category_id" class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+					<select id="category_id" name="category_id" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+						for _, c := range categories {
+							<option value={ c.ID.String() } selected={ c.ID == categoryID }>{ c.Name } ({ string(c.Kind) })</option>
+						}
+					</select>
+				</div>
+				<div>
+					<label for="merchant" class="block text-sm font-medium text-slate-700 mb-1">Merchant</label>
+					<input id="merchant" name="merchant" type="text" value={ merchant } class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+				</div>
+				<div class="md:col-span-2">
+					<label for="note" class="block text-sm font-medium text-slate-700 mb-1">Note</label>
+					<input id="note" name="note" type="text" value={ note } class="w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+				</div>
+			</div>
+			<div class="flex gap-2 mt-4">
+				<button type="submit" class="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700">Save</button>
+				<button type="button" onclick="document.getElementById('transaction-form-container').innerHTML = ''" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancel</button>
+			</div>
+			</form>
+		}
+	</div>
+}

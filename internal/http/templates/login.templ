@@ -1,0 +1,35 @@
+package templates
+
+templ LoginPage(csrfToken string, errorMessage string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>Login</title>
+			<script src="https://cdn.tailwindcss.com"></script>
+		</head>
+		<body class="bg-slate-50 min-h-screen flex items-center justify-center">
+			<div class="w-full max-w-sm">
+				<h1 class="text-2xl font-bold text-slate-800 mb-6 text-center">Finance</h1>
+				if errorMessage != "" {
+					<div class="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-sm">
+						{ errorMessage }
+					</div>
+				}
+				<form method="POST" action="/login" class="bg-white border border-slate-200 rounded-lg shadow-sm p-6">
+					<input type="hidden" name="csrf_token" value={ csrfToken }/>
+					<div class="mb-4">
+						<label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+						<input id="email" name="email" type="email" required placeholder="you@example.com" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500"/>
+					</div>
+					<div class="mb-6">
+						<label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+						<input id="password" name="password" type="password" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500"/>
+					</div>
+					<button type="submit" class="w-full py-2 px-4 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium">Login</button>
+				</form>
+			</div>
+		</body>
+	</html>
+}

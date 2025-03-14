@@ -3,10 +3,12 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
 
+	"go-finance-htmx/internal/domain"
 	"go-finance-htmx/internal/observability"
 )
 
@@ -27,6 +29,20 @@ func WriteErr(w http.ResponseWriter, status int, msg string) {
 	w.WriteHeader(status)
 	e := msg
 	_ = json.NewEncoder(w).Encode(APIResponse{Error: &e})
+}
+
+func APIErrorStatus(err error) int {
+	var ve domain.ValidationError
+	if errors.As(err, &ve) {
+		return http.StatusBadRequest
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		return http.StatusNotFound
+	}
+	if errors.Is(err, domain.ErrConflict) {
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
 }
 
 func UserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
