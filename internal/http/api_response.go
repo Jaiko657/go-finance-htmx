@@ -3,7 +3,6 @@ package http
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -32,17 +31,8 @@ func WriteErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func APIErrorStatus(err error) int {
-	var ve domain.ValidationError
-	if errors.As(err, &ve) {
-		return http.StatusBadRequest
-	}
-	if errors.Is(err, domain.ErrNotFound) {
-		return http.StatusNotFound
-	}
-	if errors.Is(err, domain.ErrConflict) {
-		return http.StatusConflict
-	}
-	return http.StatusInternalServerError
+	status, _ := domain.HTTPStatus(err)
+	return status
 }
 
 func UserIDFromContext(ctx context.Context) (uuid.UUID, bool) {

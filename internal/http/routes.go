@@ -51,16 +51,16 @@ func Router(d RouterDeps) http.Handler {
 	r.HandleFunc("/api/openapi.yaml", openAPIHandler())
 	r.Group(func(r chi.Router) {
 		r.Use(RequireAuth(d.SessionStore))
-		dashH := &DashboardHandlers{TxSvc: d.TxSvc}
+		dashH := &DashboardHandlers{TxSvc: d.TxSvc, Log: d.Log}
 		r.Get("/", dashH.Dashboard)
-		catH := &CategoryHandlers{CatSvc: d.CatSvc}
+		catH := &CategoryHandlers{CatSvc: d.CatSvc, Log: d.Log}
 		r.Get("/categories", catH.List)
 		r.Get("/categories/new", catH.New)
 		r.Post("/categories", catH.Create)
 		r.Get("/categories/{id}/edit", catH.Edit)
 		r.Put("/categories/{id}", catH.Update)
 		r.Delete("/categories/{id}", catH.Delete)
-		txH := &TransactionHandlers{TxSvc: d.TxSvc, CatSvc: d.CatSvc}
+		txH := &TransactionHandlers{TxSvc: d.TxSvc, CatSvc: d.CatSvc, Log: d.Log}
 		r.Get("/transactions", txH.List)
 		r.Get("/transactions/partial/list", txH.PartialList)
 		r.Get("/transactions/new", txH.New)
@@ -71,8 +71,8 @@ func Router(d RouterDeps) http.Handler {
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(RequireAuth(d.SessionStore))
-		catH := &CategoryHandlers{CatSvc: d.CatSvc}
-		txH := &TransactionHandlers{TxSvc: d.TxSvc, CatSvc: d.CatSvc}
+		catH := &CategoryHandlers{CatSvc: d.CatSvc, Log: d.Log}
+		txH := &TransactionHandlers{TxSvc: d.TxSvc, CatSvc: d.CatSvc, Log: d.Log}
 		r.Route("/api/v1", func(r chi.Router) {
 			r.Get("/categories", catH.ListAPI)
 			r.Post("/categories", catH.CreateAPI)

@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -17,6 +18,7 @@ import (
 type TransactionHandlers struct {
 	TxSvc  *app.TransactionService
 	CatSvc *app.CategoryService
+	Log    *slog.Logger
 }
 
 func (h *TransactionHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -62,8 +64,16 @@ func (h *TransactionHandlers) List(w http.ResponseWriter, r *http.Request) {
 		Limit:      100,
 		Offset:     0,
 	}
-	transactions, _ := h.TxSvc.List(r.Context(), userID, filter)
-	categories, _ := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	transactions, err := h.TxSvc.List(r.Context(), userID, filter)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
+	categories, err := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	ys, ms := strconv.Itoa(year), strconv.Itoa(month)
 	isHX := r.Header.Get("HX-Request") != ""
@@ -79,7 +89,7 @@ func (h *TransactionHandlers) List(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) PartialList(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	yearStr := r.URL.Query().Get("year")
@@ -119,7 +129,11 @@ func (h *TransactionHandlers) PartialList(w http.ResponseWriter, r *http.Request
 		Limit:      100,
 		Offset:     0,
 	}
-	transactions, _ := h.TxSvc.List(r.Context(), userID, filter)
+	transactions, err := h.TxSvc.List(r.Context(), userID, filter)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = templates.TransactionsListContent(transactions, token).Render(r.Context(), w)
@@ -128,10 +142,14 @@ func (h *TransactionHandlers) PartialList(w http.ResponseWriter, r *http.Request
 func (h *TransactionHandlers) New(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
-	categories, _ := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	categories, err := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	occurredOn := time.Now().UTC().Format("2006-01-02")
 	_ = templates.TransactionForm(token, categories, occurredOn, "expense", "", "USD", uuid.Nil, "", "", "/transactions", "", "").Render(r.Context(), w)
@@ -140,21 +158,25 @@ func (h *TransactionHandlers) New(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) Edit(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	tx, err := h.TxSvc.GetByID(r.Context(), userID, id)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		RespondError(w, r, err, h.Log)
 		return
 	}
-	categories, _ := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	categories, err := h.CatSvc.ListByUser(r.Context(), userID, nil)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	occurredOn := tx.OccurredOn.Format("2006-01-02")
 	amountCents := strconv.FormatInt(tx.AmountCents, 10)
@@ -164,11 +186,11 @@ func (h *TransactionHandlers) Edit(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	occurredOnStr := r.FormValue("occurred_on")
@@ -179,22 +201,22 @@ func (h *TransactionHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	merchant := r.FormValue("merchant")
 	note := r.FormValue("note")
 	if occurredOnStr == "" || kindStr == "" || amountStr == "" || currency == "" || categoryIDStr == "" {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "form", Message: "required fields missing"}, h.Log)
 		return
 	}
 	occurredOn, err := time.Parse("2006-01-02", occurredOnStr)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "occurred_on", Message: "invalid date"}, h.Log)
 		return
 	}
 	amountCents, err := strconv.ParseInt(amountStr, 10, 64)
 	if err != nil || amountCents <= 0 {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "amount_cents", Message: "must be positive"}, h.Log)
 		return
 	}
 	categoryID, err := uuid.Parse(categoryIDStr)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "category_id", Message: "invalid"}, h.Log)
 		return
 	}
 	kind := domain.Kind(kindStr)
@@ -211,7 +233,7 @@ func (h *TransactionHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		Note:        note,
 	})
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	now := time.Now().UTC()
@@ -219,7 +241,11 @@ func (h *TransactionHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	from := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
 	to := from.AddDate(0, 1, 0).Add(-time.Nanosecond)
 	filter := app.TransactionListFilter{From: &from, To: &to, Limit: 100, Offset: 0}
-	transactions, _ := h.TxSvc.List(r.Context(), userID, filter)
+	transactions, err := h.TxSvc.List(r.Context(), userID, filter)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = templates.TransactionsListContent(transactions, token).Render(r.Context(), w)
@@ -228,17 +254,17 @@ func (h *TransactionHandlers) Create(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	occurredOnStr := r.FormValue("occurred_on")
@@ -249,22 +275,22 @@ func (h *TransactionHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	merchant := r.FormValue("merchant")
 	note := r.FormValue("note")
 	if occurredOnStr == "" || kindStr == "" || amountStr == "" || currency == "" || categoryIDStr == "" {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "form", Message: "required fields missing"}, h.Log)
 		return
 	}
 	occurredOn, err := time.Parse("2006-01-02", occurredOnStr)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "occurred_on", Message: "invalid date"}, h.Log)
 		return
 	}
 	amountCents, err := strconv.ParseInt(amountStr, 10, 64)
 	if err != nil || amountCents <= 0 {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "amount_cents", Message: "must be positive"}, h.Log)
 		return
 	}
 	categoryID, err := uuid.Parse(categoryIDStr)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, domain.ValidationError{Field: "category_id", Message: "invalid"}, h.Log)
 		return
 	}
 	kind := domain.Kind(kindStr)
@@ -281,7 +307,7 @@ func (h *TransactionHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		Note:        note,
 	})
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	now := time.Now().UTC()
@@ -289,7 +315,11 @@ func (h *TransactionHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	from := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
 	to := from.AddDate(0, 1, 0).Add(-time.Nanosecond)
 	filter := app.TransactionListFilter{From: &from, To: &to, Limit: 100, Offset: 0}
-	transactions, _ := h.TxSvc.List(r.Context(), userID, filter)
+	transactions, err := h.TxSvc.List(r.Context(), userID, filter)
+	if err != nil {
+		RespondError(w, r, err, h.Log)
+		return
+	}
 	token := CSRFTokenFromContext(r.Context())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = templates.TransactionsListContent(transactions, token).Render(r.Context(), w)
@@ -298,17 +328,17 @@ func (h *TransactionHandlers) Update(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	if err := h.TxSvc.Delete(r.Context(), userID, id); err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -317,7 +347,7 @@ func (h *TransactionHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) ListAPI(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	f := app.TransactionListFilter{}
@@ -354,7 +384,7 @@ func (h *TransactionHandlers) ListAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := h.TxSvc.List(r.Context(), userID, f)
 	if err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	WriteJSON(w, http.StatusOK, list, nil)
@@ -363,7 +393,7 @@ func (h *TransactionHandlers) ListAPI(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) CreateAPI(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	var body struct {
@@ -376,17 +406,17 @@ func (h *TransactionHandlers) CreateAPI(w http.ResponseWriter, r *http.Request) 
 		Note        string       `json:"note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid json")
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	occurredOn, err := time.Parse("2006-01-02", body.OccurredOn)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid occurred_on")
+		RespondError(w, r, domain.ValidationError{Field: "occurred_on", Message: "invalid date"}, h.Log)
 		return
 	}
 	catID, err := uuid.Parse(body.CategoryID)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid category_id")
+		RespondError(w, r, domain.ValidationError{Field: "category_id", Message: "invalid"}, h.Log)
 		return
 	}
 	cmd := app.CreateTransactionCmd{
@@ -400,7 +430,7 @@ func (h *TransactionHandlers) CreateAPI(w http.ResponseWriter, r *http.Request) 
 	}
 	t, err := h.TxSvc.Create(r.Context(), userID, cmd)
 	if err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	WriteJSON(w, http.StatusCreated, t, nil)
@@ -409,18 +439,18 @@ func (h *TransactionHandlers) CreateAPI(w http.ResponseWriter, r *http.Request) 
 func (h *TransactionHandlers) GetAPI(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid id")
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	t, err := h.TxSvc.GetByID(r.Context(), userID, id)
 	if err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	WriteJSON(w, http.StatusOK, t, nil)
@@ -429,13 +459,13 @@ func (h *TransactionHandlers) GetAPI(w http.ResponseWriter, r *http.Request) {
 func (h *TransactionHandlers) UpdateAPI(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid id")
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	var body struct {
@@ -448,17 +478,17 @@ func (h *TransactionHandlers) UpdateAPI(w http.ResponseWriter, r *http.Request) 
 		Note        string      `json:"note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid json")
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	occurredOn, err := time.Parse("2006-01-02", body.OccurredOn)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid occurred_on")
+		RespondError(w, r, domain.ValidationError{Field: "occurred_on", Message: "invalid date"}, h.Log)
 		return
 	}
 	catID, err := uuid.Parse(body.CategoryID)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid category_id")
+		RespondError(w, r, domain.ValidationError{Field: "category_id", Message: "invalid"}, h.Log)
 		return
 	}
 	cmd := app.UpdateTransactionCmd{
@@ -472,7 +502,7 @@ func (h *TransactionHandlers) UpdateAPI(w http.ResponseWriter, r *http.Request) 
 	}
 	t, err := h.TxSvc.Update(r.Context(), userID, id, cmd)
 	if err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	WriteJSON(w, http.StatusOK, t, nil)
@@ -481,17 +511,17 @@ func (h *TransactionHandlers) UpdateAPI(w http.ResponseWriter, r *http.Request) 
 func (h *TransactionHandlers) DeleteAPI(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		WriteErr(w, http.StatusBadRequest, "invalid id")
+		RespondError(w, r, domain.ErrInvalid, h.Log)
 		return
 	}
 	if err := h.TxSvc.Delete(r.Context(), userID, id); err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -500,28 +530,28 @@ func (h *TransactionHandlers) DeleteAPI(w http.ResponseWriter, r *http.Request) 
 func (h *TransactionHandlers) MonthlySummary(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		WriteErr(w, http.StatusUnauthorized, "unauthorized")
+		RespondError(w, r, domain.ErrUnauthorized, h.Log)
 		return
 	}
 	yearStr := r.URL.Query().Get("year")
 	monthStr := r.URL.Query().Get("month")
 	if yearStr == "" || monthStr == "" {
-		WriteErr(w, http.StatusBadRequest, "year and month required")
+		RespondError(w, r, domain.ValidationError{Field: "query", Message: "year and month required"}, h.Log)
 		return
 	}
 	year, err := strconv.Atoi(yearStr)
 	if err != nil || year < 2000 || year > 2100 {
-		WriteErr(w, http.StatusBadRequest, "invalid year")
+		RespondError(w, r, domain.ValidationError{Field: "year", Message: "invalid"}, h.Log)
 		return
 	}
 	month, err := strconv.Atoi(monthStr)
 	if err != nil || month < 1 || month > 12 {
-		WriteErr(w, http.StatusBadRequest, "invalid month")
+		RespondError(w, r, domain.ValidationError{Field: "month", Message: "invalid"}, h.Log)
 		return
 	}
 	sum, err := h.TxSvc.MonthlySummary(r.Context(), userID, year, month)
 	if err != nil {
-		WriteErr(w, APIErrorStatus(err), err.Error())
+		RespondError(w, r, err, h.Log)
 		return
 	}
 	WriteJSON(w, http.StatusOK, sum, nil)

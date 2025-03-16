@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, cmd C
 	}
 	cat, err := s.catRepo.GetByID(ctx, userID, cmd.CategoryID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get category: %w", err)
 	}
 	if cat.Kind != cmd.Kind {
 		return nil, domain.ValidationError{Field: "category_id", Message: "category kind must match transaction kind"}
@@ -51,7 +52,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, cmd C
 		UpdatedAt:   now,
 	}
 	if err := s.txRepo.Create(ctx, t); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create transaction: %w", err)
 	}
 	return t, nil
 }
@@ -59,7 +60,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, cmd C
 func (s *TransactionService) GetByID(ctx context.Context, userID, id uuid.UUID) (*domain.Transaction, error) {
 	t, err := s.txRepo.GetByID(ctx, userID, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get transaction: %w", err)
 	}
 	if t.DeletedAt != nil {
 		return nil, domain.ErrNotFound
@@ -79,14 +80,14 @@ func (s *TransactionService) Update(ctx context.Context, userID, id uuid.UUID, c
 	}
 	t, err := s.txRepo.GetByID(ctx, userID, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get transaction: %w", err)
 	}
 	if t.DeletedAt != nil {
 		return nil, domain.ErrNotFound
 	}
 	cat, err := s.catRepo.GetByID(ctx, userID, cmd.CategoryID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get category: %w", err)
 	}
 	if cat.Kind != cmd.Kind {
 		return nil, domain.ValidationError{Field: "category_id", Message: "category kind must match transaction kind"}
@@ -100,13 +101,16 @@ func (s *TransactionService) Update(ctx context.Context, userID, id uuid.UUID, c
 	t.Note = cmd.Note
 	t.UpdatedAt = time.Now().UTC()
 	if err := s.txRepo.Update(ctx, t); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("update transaction: %w", err)
 	}
 	return t, nil
 }
 
 func (s *TransactionService) Delete(ctx context.Context, userID, id uuid.UUID) error {
-	return s.txRepo.Delete(ctx, userID, id)
+	if err := s.txRepo.Delete(ctx, userID, id); err != nil {
+		return fmt.Errorf("delete transaction: %w", err)
+	}
+	return nil
 }
 
 func (s *TransactionService) List(ctx context.Context, userID uuid.UUID, filter TransactionListFilter) ([]*domain.Transaction, error) {
@@ -118,7 +122,11 @@ func (s *TransactionService) List(ctx context.Context, userID uuid.UUID, filter 
 		Limit:      filter.Limit,
 		Offset:     filter.Offset,
 	}
-	return s.txRepo.List(ctx, userID, f)
+	list, err := s.txRepo.List(ctx, userID, f)
+	if err != nil {
+		return nil, fmt.Errorf("list transactions: %w", err)
+	}
+	return list, nil
 }
 
 func (s *TransactionService) MonthlySummary(ctx context.Context, userID uuid.UUID, year, month int) (*MonthlySummary, error) {
@@ -127,7 +135,7 @@ func (s *TransactionService) MonthlySummary(ctx context.Context, userID uuid.UUI
 	f := repos.TransactionFilter{From: &from, To: &to, Limit: 10000}
 	list, err := s.txRepo.List(ctx, userID, f)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list transactions for summary: %w", err)
 	}
 	var income, expense int64
 	for _, t := range list {

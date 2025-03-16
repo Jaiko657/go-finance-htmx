@@ -24,7 +24,10 @@ func (r *CategoryRepo) Create(ctx context.Context, c *domain.Category) error {
 	query := `INSERT INTO categories (id, user_id, name, kind, is_archived, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`
 	_, err := r.db.ExecContext(ctx, query, c.ID, c.UserID, c.Name, string(c.Kind), c.IsArchived, c.CreatedAt, c.UpdatedAt)
-	return err
+	if err != nil {
+		return MapDBError(err)
+	}
+	return nil
 }
 
 func (r *CategoryRepo) GetByID(ctx context.Context, userID, id uuid.UUID) (*domain.Category, error) {
@@ -72,7 +75,7 @@ func (r *CategoryRepo) Update(ctx context.Context, c *domain.Category) error {
 	query := `UPDATE categories SET name = $1, kind = $2, is_archived = $3, updated_at = $4 WHERE id = $5 AND user_id = $6`
 	res, err := r.db.ExecContext(ctx, query, c.Name, string(c.Kind), c.IsArchived, c.UpdatedAt, c.ID, c.UserID)
 	if err != nil {
-		return err
+		return MapDBError(err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
@@ -85,7 +88,7 @@ func (r *CategoryRepo) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	query := `DELETE FROM categories WHERE id = $1 AND user_id = $2`
 	res, err := r.db.ExecContext(ctx, query, id, userID)
 	if err != nil {
-		return err
+		return MapDBError(err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {

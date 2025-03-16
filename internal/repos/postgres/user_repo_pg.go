@@ -23,7 +23,10 @@ var _ repos.UserRepo = (*UserRepo)(nil)
 func (r *UserRepo) Create(ctx context.Context, u *domain.User) error {
 	query := `INSERT INTO users (id, email, password_hash, created_at) VALUES ($1, $2, $3, $4)`
 	_, err := r.db.ExecContext(ctx, query, u.ID, u.Email, u.PasswordHash, u.CreatedAt)
-	return err
+	if err != nil {
+		return MapDBError(err)
+	}
+	return nil
 }
 
 func (r *UserRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {

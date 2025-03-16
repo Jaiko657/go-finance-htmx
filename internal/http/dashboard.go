@@ -1,6 +1,7 @@
 package http
 
 import (
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 type DashboardHandlers struct {
 	TxSvc *app.TransactionService
+	Log   *slog.Logger
 }
 
 func (h *DashboardHandlers) Dashboard(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +24,8 @@ func (h *DashboardHandlers) Dashboard(w http.ResponseWriter, r *http.Request) {
 	year, month := now.Year(), int(now.Month())
 	summary, err := h.TxSvc.MonthlySummary(r.Context(), userID, year, month)
 	if err != nil {
-		summary = &app.MonthlySummary{Year: year, Month: month}
+		RespondError(w, r, err, h.Log)
+		return
 	}
 	view := templates.IncomeExpenseSummary{
 		Year:         summary.Year,

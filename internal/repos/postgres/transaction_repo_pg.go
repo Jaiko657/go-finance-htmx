@@ -26,7 +26,10 @@ func (r *TransactionRepo) Create(ctx context.Context, t *domain.Transaction) err
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
 	_, err := r.db.ExecContext(ctx, query,
 		t.ID, t.UserID, t.OccurredOn, string(t.Kind), t.AmountCents, t.Currency, t.CategoryID, t.Merchant, t.Note, t.CreatedAt, t.UpdatedAt)
-	return err
+	if err != nil {
+		return MapDBError(err)
+	}
+	return nil
 }
 
 func (r *TransactionRepo) GetByID(ctx context.Context, userID, id uuid.UUID) (*domain.Transaction, error) {
@@ -116,7 +119,7 @@ func (r *TransactionRepo) Update(ctx context.Context, t *domain.Transaction) err
 	res, err := r.db.ExecContext(ctx, query,
 		t.OccurredOn, string(t.Kind), t.AmountCents, t.Currency, t.CategoryID, t.Merchant, t.Note, t.UpdatedAt, t.ID, t.UserID)
 	if err != nil {
-		return err
+		return MapDBError(err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
@@ -129,7 +132,7 @@ func (r *TransactionRepo) Delete(ctx context.Context, userID, id uuid.UUID) erro
 	query := `UPDATE transactions SET deleted_at = now() WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`
 	res, err := r.db.ExecContext(ctx, query, id, userID)
 	if err != nil {
-		return err
+		return MapDBError(err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
